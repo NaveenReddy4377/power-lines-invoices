@@ -53,6 +53,7 @@ function NewInvoice() {
 
   const searchParams = useSearchParams();
   const editId = searchParams.get('edit');
+  const router = useRouter();
   const hasInitializedRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -69,6 +70,7 @@ function NewInvoice() {
 
     const key = editId || 'new';
     if (hasInitializedRef.current === key) return;
+    const prevKey = hasInitializedRef.current;
     hasInitializedRef.current = key;
 
     (async () => {
@@ -79,7 +81,16 @@ function NewInvoice() {
         setLoadingDocId('Auto-Sequencing...');
         try {
           const nextNo = await getNextInvoiceNumber();
-          setData(prev => ({ ...prev, invoiceNo: nextNo }));
+          if (prevKey && prevKey !== 'new') {
+            setData({
+              ...initialInvoiceData,
+              invoiceNo: nextNo,
+              invoiceDate: new Date().toISOString().split('T')[0],
+              dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+            });
+          } else {
+            setData(prev => ({ ...prev, invoiceNo: nextNo }));
+          }
         } catch (err) {
           console.error('Failed fetching next number:', err);
         } finally {
@@ -200,6 +211,13 @@ function NewInvoice() {
 
   const handleModalClose = async () => {
     setIsEmailOpen(false);
+    hasInitializedRef.current = 'new';
+    if (editId) {
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '/invoices/new');
+      }
+      router.replace('/invoices/new');
+    }
     setIsLoading(true);
     setLoadingDocId('Next Invoice...');
     try {

@@ -79,10 +79,13 @@ function DeliveryChallanContent() {
 
     const key = editId || 'new';
     if (hasInitializedRef.current === key) return;
+    const prevKey = hasInitializedRef.current;
     hasInitializedRef.current = key;
 
     if (editId) {
       handleLoad(editId);
+    } else if (prevKey && prevKey !== 'new') {
+      resetForm();
     } else {
       initDcNumber();
     }
@@ -103,12 +106,16 @@ function DeliveryChallanContent() {
   }
 
   const resetForm = async () => {
+    hasInitializedRef.current = 'new';
+    if (editId) {
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '/delivery-challan');
+      }
+      router.replace('/delivery-challan');
+    }
     setIsLoading(true);
     setLoadingDocId('Next Delivery Challan...');
     try {
-      if (editId) {
-        router.push('/delivery-challan');
-      }
       const nextNo = await getNextDeliveryChallanNumber();
       setData({
         ...initialDeliveryChallanData,

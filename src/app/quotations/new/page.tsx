@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import QuotationForm from '@/components/QuotationForm';
 import QuotationPreview from '@/components/QuotationPreview';
 import EmailModal from '@/components/EmailModal';
@@ -53,6 +53,7 @@ function NewQuotation() {
 
   const searchParams = useSearchParams();
   const editId = searchParams.get('edit');
+  const router = useRouter();
   const fromRgp = searchParams.get('fromRgp');
   const qCustomer = searchParams.get('customerName');
   const qRgpNo = searchParams.get('rgpNo');
@@ -74,6 +75,7 @@ function NewQuotation() {
 
     const key = editId || `new_${qRgpNo || ''}_${qDcNo || ''}`;
     if (hasInitializedRef.current === key) return;
+    const prevKey = hasInitializedRef.current;
     hasInitializedRef.current = key;
 
     (async () => {
@@ -84,20 +86,29 @@ function NewQuotation() {
         setLoadingDocId('Auto-Sequencing...');
         try {
           const nextNo = await getNextQuotationNumber();
-          setData(prev => ({
-            ...prev,
-            quotationNo: nextNo,
-            billTo: {
-              ...prev.billTo,
-              name: qCustomer || prev.billTo?.name || ''
-            },
-            rgpNumber: qRgpNo || prev.rgpNumber,
-            rgpDate: qRgpDate || prev.rgpDate,
-            subject: qDcNo ? `Quotation for Rewinding / Servicing against DC #${qDcNo}` : prev.subject,
-            termsAndConditions: qDcNo
-              ? [`Reference: Delivery Challan #${qDcNo}`, ...(Array.isArray(prev.termsAndConditions) ? prev.termsAndConditions : [])]
-              : prev.termsAndConditions
-          }));
+          setData(prev => {
+            const baseData = (prevKey && !prevKey.startsWith('new_'))
+              ? {
+                  ...initialQuotationData,
+                  quotationDate: new Date().toISOString().split('T')[0],
+                  validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+                }
+              : prev;
+            return {
+              ...baseData,
+              quotationNo: nextNo,
+              billTo: {
+                ...baseData.billTo,
+                name: qCustomer || baseData.billTo?.name || ''
+              },
+              rgpNumber: qRgpNo || baseData.rgpNumber,
+              rgpDate: qRgpDate || baseData.rgpDate,
+              subject: qDcNo ? `Quotation for Rewinding / Servicing against DC #${qDcNo}` : baseData.subject,
+              termsAndConditions: qDcNo
+                ? [`Reference: Delivery Challan #${qDcNo}`, ...(Array.isArray(baseData.termsAndConditions) ? baseData.termsAndConditions : [])]
+                : baseData.termsAndConditions
+            };
+          });
         } catch (err) {
           console.error('Failed fetching next quotation number:', err);
         } finally {
@@ -216,6 +227,13 @@ function NewQuotation() {
 
   const handleModalClose = async () => {
     setIsEmailOpen(false);
+    hasInitializedRef.current = 'new___';
+    if (editId || fromRgp) {
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '/quotations/new');
+      }
+      router.replace('/quotations/new');
+    }
     setIsLoading(true);
     setLoadingDocId('Next Quotation...');
     try {

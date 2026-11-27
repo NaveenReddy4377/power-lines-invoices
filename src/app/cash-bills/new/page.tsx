@@ -86,10 +86,13 @@ function CashBillContent() {
 
     const key = editId || 'new';
     if (hasInitializedRef.current === key) return;
+    const prevKey = hasInitializedRef.current;
     hasInitializedRef.current = key;
 
     if (editId) {
       handleLoad(editId);
+    } else if (prevKey && prevKey !== 'new') {
+      resetForm();
     } else {
       initBillNumber();
     }
@@ -110,12 +113,16 @@ function CashBillContent() {
   }
 
   const resetForm = async () => {
+    hasInitializedRef.current = 'new';
+    if (editId) {
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '/cash-bills/new');
+      }
+      router.replace('/cash-bills/new');
+    }
     setIsLoading(true);
     setLoadingDocId('Next Cash Bill...');
     try {
-      if (editId) {
-        router.push('/cash-bills/new');
-      }
       const nextNo = await getNextCashBillNumber();
       setData({
         ...initialCashBillData,
