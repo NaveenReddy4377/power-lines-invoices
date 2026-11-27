@@ -2026,18 +2026,24 @@ function DownloadButton({
 }
 
 function RecordList({ title, icon, records, type, onViewAll, onExportExcel, onToggleStatus, onDownloadRecord, downloadingId, accentColor }: any) {
+  const isBlue = accentColor === 'blue';
   return (
-    <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-full">
-      <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-white sticky top-0 z-10 shrink-0">
-        <div className="flex items-center gap-2">
-          {icon}
-          <h3 className="font-semibold text-slate-800 text-sm whitespace-nowrap">{title}</h3>
+    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col h-full">
+      <div className={`flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-slate-100 bg-gradient-to-r ${isBlue ? 'from-blue-50/60 via-white to-white' : 'from-purple-50/60 via-white to-white'} sticky top-0 z-10 shrink-0`}>
+        <div className="flex items-center gap-2.5">
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center border shadow-xs ${isBlue ? 'bg-blue-50 border-blue-100' : 'bg-purple-50 border-purple-100'}`}>
+            {icon}
+          </div>
+          <div>
+            <h3 className="font-bold text-slate-900 text-sm leading-tight whitespace-nowrap">{title}</h3>
+            <p className="text-[10px] font-medium text-slate-400">{records.length} recent records</p>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {onExportExcel && (
             <button
               onClick={onExportExcel}
-              className="text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded px-2.5 py-1 transition shadow-sm flex items-center gap-1"
+              className="text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg px-2.5 py-1.5 transition shadow-xs flex items-center gap-1 cursor-pointer"
               title={`Export ${title} to Excel`}
             >
               <FileSpreadsheet className="w-3 h-3 text-emerald-600" />
@@ -2047,40 +2053,54 @@ function RecordList({ title, icon, records, type, onViewAll, onExportExcel, onTo
 
           <button 
             onClick={onViewAll}
-            className={`text-[10px] font-bold ${accentColor === 'blue' ? 'text-blue-600 hover:text-blue-700' : 'text-purple-600 hover:text-purple-700'} border border-slate-200 rounded px-2 py-1 bg-white hover:bg-slate-50 transition shadow-sm`}
+            className={`text-[10px] font-bold ${isBlue ? 'text-blue-600 hover:bg-blue-50/70' : 'text-purple-600 hover:bg-purple-50/70'} border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white transition shadow-xs cursor-pointer`}
           >
             VIEW ALL
           </button>
 
           <Link 
             href={`/${type}/new`} 
-            className={`text-[10px] font-bold ${accentColor === 'blue' ? 'text-white bg-blue-600 hover:bg-blue-700' : 'text-white bg-purple-600 hover:bg-purple-700'} rounded px-2 py-1 transition shadow-sm flex items-center gap-1`}
+            className={`text-[10px] font-bold text-white ${isBlue ? 'bg-blue-600 hover:bg-blue-700' : 'bg-purple-600 hover:bg-purple-700'} rounded-lg px-2.5 py-1.5 transition shadow-xs flex items-center gap-1`}
           >
             NEW <ArrowRight className="w-2.5 h-2.5" />
           </Link>
         </div>
       </div>
 
-      <div className="flex-1 max-h-[400px] overflow-y-auto divide-y divide-slate-100 no-scrollbar">
+      <div className="flex-1 max-h-[430px] overflow-y-auto divide-y divide-slate-100/90 no-scrollbar">
         {records.length === 0 ? (
-          <div className="px-6 py-10 text-center opacity-40 text-xs font-medium">No records found.</div>
+          <div className="px-6 py-12 text-center opacity-40 text-xs font-medium">No records found.</div>
         ) : (
           records.map((r: any, idx: number) => (
-            <div key={`${r.id}-${idx}`} className="grid grid-cols-[55px_1fr_85px_30px_60px] gap-2 items-center px-4 py-2.5 hover:bg-slate-50 transition-colors">
-              <div>
-                <span className="text-[10px] font-mono font-bold text-slate-600">#{r.id}</span>
+            <div key={`${r.id}-${idx}`} className="flex items-center justify-between gap-3 px-5 py-3.5 hover:bg-slate-50/80 transition-colors group">
+              {/* Left: Badge ID + Date + Full Company Name */}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 mb-1 flex-wrap">
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
+                    isBlue
+                      ? 'bg-blue-50/80 text-blue-700 border-blue-100'
+                      : 'bg-purple-50/80 text-purple-700 border-purple-100'
+                  }`}>
+                    #{r.id}
+                  </span>
+                  <span className="text-[11px] text-slate-400 font-medium">{r.date}</span>
+                </div>
+                <div className="text-[13px] font-bold text-slate-800 leading-snug break-words">
+                  {r.customer || '—'}
+                </div>
               </div>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-800 leading-snug break-words">{r.customer}</div>
-                <div className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter">{r.date}</div>
-              </div>
-              <div className="text-right">
-                <div className="text-sm font-bold text-slate-800 whitespace-nowrap">₹{r.amount.toLocaleString('en-IN')}</div>
-              </div>
-              <div className="flex items-center justify-center">
+
+              {/* Right: Amount + Status + Actions */}
+              <div className="flex items-center gap-2.5 shrink-0">
+                <div className="text-right">
+                  <div className="text-sm font-extrabold text-slate-900 tabular-nums whitespace-nowrap">
+                    ₹{Number(r.amount || 0).toLocaleString('en-IN')}
+                  </div>
+                </div>
+
                 <button 
                   onClick={() => onToggleStatus(r.id, r.status)}
-                  className="transition-transform active:scale-95"
+                  className="p-1 rounded-full hover:bg-slate-100 transition-transform active:scale-95 cursor-pointer"
                   title={`Mark as ${isStatusCleared(r.status) ? 'Pending' : 'Cleared'}`}
                 >
                   {isStatusCleared(r.status) ? (
@@ -2094,29 +2114,34 @@ function RecordList({ title, icon, records, type, onViewAll, onExportExcel, onTo
                     <AlertCircle className="w-4 h-4 text-amber-500 fill-amber-50" />
                   )}
                 </button>
-              </div>
-              <div className="flex items-center justify-end gap-1">
-                <Link 
-                  href={`/${type}/new?edit=${r.id}`}
-                  title="Edit"
-                  className={`p-1.5 rounded-lg border flex items-center justify-center transition-all ${accentColor === 'blue' ? 'text-blue-500 border-blue-100 hover:bg-blue-50' : 'text-purple-500 border-purple-100 hover:bg-purple-50'}`}
-                >
-                  <Edit3 className="w-3 h-3" />
-                </Link>
-                {onDownloadRecord && (
-                  <button
-                    onClick={() => onDownloadRecord(type, r.id)}
-                    disabled={downloadingId === r.id}
-                    title={`Download ${type === 'invoices' ? 'Invoice' : 'Quotation'} PDF`}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-emerald-700 hover:border-emerald-200 hover:bg-emerald-50 flex items-center justify-center transition-all disabled:opacity-50 cursor-pointer shadow-xs"
+
+                <div className="flex items-center gap-1">
+                  <Link 
+                    href={`/${type}/new?edit=${r.id}`}
+                    title="Edit"
+                    className={`p-1.5 rounded-lg border flex items-center justify-center transition-all shadow-2xs ${
+                      isBlue
+                        ? 'text-blue-600 border-blue-100 bg-blue-50/40 hover:bg-blue-100/70'
+                        : 'text-purple-600 border-purple-100 bg-purple-50/40 hover:bg-purple-100/70'
+                    }`}
                   >
-                    {downloadingId === r.id ? (
-                      <Loader2 className="w-3 h-3 animate-spin text-emerald-600" />
-                    ) : (
-                      <Download className="w-3 h-3" />
-                    )}
-                  </button>
-                )}
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </Link>
+                  {onDownloadRecord && (
+                    <button
+                      onClick={() => onDownloadRecord(type, r.id)}
+                      disabled={downloadingId === r.id}
+                      title={`Download ${type === 'invoices' ? 'Invoice' : 'Quotation'} PDF`}
+                      className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-emerald-700 hover:border-emerald-200 hover:bg-emerald-50 flex items-center justify-center transition-all disabled:opacity-50 cursor-pointer shadow-2xs"
+                    >
+                      {downloadingId === r.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ))
