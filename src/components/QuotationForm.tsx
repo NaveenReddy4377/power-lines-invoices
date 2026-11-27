@@ -166,10 +166,7 @@ export default function QuotationForm({ data, onChange, onLoad, isLoading }: Pro
     });
   };
 
-  const handleRGPFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const processRGPFile = async (file: File) => {
     setIsUploadingRGP(true);
     setIsExtractingRGP(true);
     setUploadError(null);
@@ -177,55 +174,59 @@ export default function QuotationForm({ data, onChange, onLoad, isLoading }: Pro
     setUploadSuccess(false);
     setExtractSuccess(false);
     setExtractedCount(null);
+    setUploadStatusText('Compressing photo for low-memory fast upload...');
 
     try {
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const base64 = reader.result as string;
-        const mimeType = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+      const { base64, mimeType, fileName } = await prepareFileForUpload(file);
 
-        const [uploadRes, ocrRes] = await Promise.allSettled([
-          uploadRGPPhoto(base64, file.name, mimeType),
-          extractQuotationFromRGP(base64, mimeType)
-        ]);
+      setUploadStatusText('AI Reading RGP Copy & Adding Rewinding Charges...');
 
-        let storedUrl = data.rgpPhotoUrl;
-        if (uploadRes.status === 'fulfilled' && uploadRes.value.success && uploadRes.value.url) {
-          storedUrl = uploadRes.value.url;
-          setUploadSuccess(true);
-        } else if (uploadRes.status === 'fulfilled' && uploadRes.value.error) {
-          console.warn('RGP upload notice:', uploadRes.value.error);
-        }
+      const [uploadRes, ocrRes] = await Promise.allSettled([
+        uploadRGPPhoto(base64, fileName, mimeType),
+        extractQuotationFromRGP(base64, mimeType)
+      ]);
 
-        if (ocrRes.status === 'fulfilled' && ocrRes.value.success && ocrRes.value.data) {
+      let storedUrl = data.rgpPhotoUrl;
+      if (uploadRes.status === 'fulfilled' && uploadRes.value.success && uploadRes.value.url) {
+        storedUrl = uploadRes.value.url;
+        setUploadSuccess(true);
+      } else if (uploadRes.status === 'fulfilled' && uploadRes.value.error) {
+        console.warn('RGP upload notice:', uploadRes.value.error);
+      }
+
+      if (ocrRes.status === 'fulfilled' && ocrRes.value.success && ocrRes.value.data) {
+        const hasExisting = Boolean(data.billTo?.name?.trim() || (data.items?.length > 0 && data.items[0]?.name?.trim()));
+        if (hasExisting) {
+          setPendingAiData({ data: ocrRes.value.data, url: storedUrl });
+        } else {
           applyExtractedRGP(ocrRes.value.data, storedUrl);
           setExtractSuccess(true);
           setTimeout(() => setExtractSuccess(false), 8000);
-        } else {
-          const errMsg = ocrRes.status === 'fulfilled'
-            ? ocrRes.value.error
-            : (ocrRes.reason?.message || 'Failed to extract RGP details');
-          setExtractError(errMsg);
-          if (storedUrl) {
-            onChange({ ...data, rgpPhotoUrl: storedUrl });
-          }
         }
-
-        setIsUploadingRGP(false);
-        setIsExtractingRGP(false);
-      };
-
-      reader.onerror = () => {
-        setUploadError('Failed to read file from disk.');
-        setIsUploadingRGP(false);
-        setIsExtractingRGP(false);
-      };
-
-      reader.readAsDataURL(file);
+      } else {
+        const errMsg = ocrRes.status === 'fulfilled'
+          ? ocrRes.value.error
+          : (ocrRes.reason?.message || 'Failed to extract RGP details');
+        setExtractError(errMsg);
+        if (storedUrl) {
+          onChange({ ...data, rgpPhotoUrl: storedUrl });
+        }
+      }
     } catch (err: any) {
       setUploadError(err.message || 'RGP file upload failed.');
+    } finally {
       setIsUploadingRGP(false);
       setIsExtractingRGP(false);
+      setUploadStatusText('');
+    }
+  };
+
+  const handleRGPFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    // Clear value immediately so retaking camera photos always fires onChange
+    e.target.value = '';
+    if (file) {
+      processRGPFile(file);
     }
   };
 

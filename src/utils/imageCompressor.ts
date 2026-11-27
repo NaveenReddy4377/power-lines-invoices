@@ -1,7 +1,7 @@
 /**
- * Utility for client-side image compression before upload.
- * Reduces 10MB-25MB camera photos down to ~300KB-600KB while maintaining
- * sharp 1800px resolution for high-accuracy Gemini AI OCR text extraction.
+ * Utility for memory-safe client-side image compression before upload.
+ * Reduces 10MB-25MB mobile camera photos down to ~250KB-500KB JPEG while
+ * minimizing peak RAM usage on mobile browsers (Android Chrome / iOS Safari).
  */
 
 export interface PreparedUpload {
@@ -12,9 +12,11 @@ export interface PreparedUpload {
   compressedSize: number;
 }
 
+const MAX_RAW_FALLBACK_BYTES = 4 * 1024 * 1024; // 4 MB
+
 export async function prepareFileForUpload(file: File): Promise<PreparedUpload> {
   const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-  
+
   if (isPdf) {
     const base64 = await readFileAsDataURL(file);
     return {
@@ -26,12 +28,22 @@ export async function prepareFileForUpload(file: File): Promise<PreparedUpload> 
     };
   }
 
-  // If it's an image (JPEG, PNG, HEIC, WEBP, etc.), compress via HTML5 canvas
+  // Primary compression: 1600px max dimension, 0.80 JPEG quality (sharp for AI OCR, ~250-450KB)
   try {
-    const compressed = await compressImageFile(file, 1800, 1800, 0.82);
-    return compressed;
-  } catch (err) {
-    console.warn('Client-side compression fallback to raw data URL:', err);
+    return await compressImageFile(file, 1600, 1600, 0.8);
+  } catch (primaryErr) {
+    console.warn('Primary image compression failed, retrying at lower resolution:', primaryErr);
+  }
+
+  // Low-memory retry: 1200px max dimension, 0.72 JPEG quality
+  try {
+    return await compressImageFile(file, 1200, 1200, 0.72);
+  } catch (retryErr) {
+    console.warn('Low-memory compression retry failed:', retryErr);
+  }
+
+  // Only allow raw DataURL fallback for small files to avoid mobile browser OOM crashes
+  if (file.size <= MAX_RAW_FALLBACK_BYTES) {
     const base64 = await readFileAsDataURL(file);
     return {
       base64,
@@ -41,6 +53,10 @@ export async function prepareFileForUpload(file: File): Promise<PreparedUpload> 
       compressedSize: file.size
     };
   }
+
+  throw new Error(
+    'Unable to process this high-resolution photo due to low device memory. Please take the photo in your Camera app first and select it from Gallery.'
+  );
 }
 
 function readFileAsDataURL(file: File): Promise<string> {
@@ -52,73 +68,124 @@ function readFileAsDataURL(file: File): Promise<string> {
   });
 }
 
-function compressImageFile(
+function getScaledDimensions(srcWidth: number, srcHeight: number, maxWidth: number, maxHeight: number) {
+  let width = srcWidth > 0 ? srcWidth : 1600;
+  let height = srcHeight > 0 ? srcHeight : 1200;
+
+  if (width > maxWidth || height > maxHeight) {
+    const ratio = Math.min(maxWidth / width, maxHeight / height);
+    width = Math.max(1, Math.round(width * ratio));
+    height = Math.max(1, Math.round(height * ratio));
+  }
+
+  return { width, height };
+}
+
+function renderToCompressedJpeg(
+  source: CanvasImageSource,
+  srcWidth: number,
+  srcHeight: number,
   file: File,
-  maxWidth = 1800,
-  maxHeight = 1800,
-  quality = 0.82
+  maxWidth: number,
+  maxHeight: number,
+  quality: number
+): PreparedUpload {
+  const { width, height } = getScaledDimensions(srcWidth, srcHeight, maxWidth, maxHeight);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+
+  try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas 2D context is not supported');
+    }
+
+    // Fill white background so transparent PNGs don't turn black
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(source, 0, 0, width, height);
+
+    const base64 = canvas.toDataURL('image/jpeg', quality);
+    const commaIdx = base64.indexOf(',');
+    const rawB64Length = commaIdx >= 0 ? base64.length - commaIdx - 1 : base64.length;
+    const compressedSize = Math.round((rawB64Length * 3) / 4);
+    const safeName = file.name.replace(/\.[^/.]+$/, '') + '.jpg';
+
+    return {
+      base64,
+      mimeType: 'image/jpeg',
+      fileName: safeName,
+      originalSize: file.size,
+      compressedSize
+    };
+  } finally {
+    // Explicitly release canvas backing store memory immediately (critical on mobile)
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+async function compressImageFile(
+  file: File,
+  maxWidth = 1600,
+  maxHeight = 1600,
+  quality = 0.8
 ): Promise<PreparedUpload> {
+  // Prefer createImageBitmap (off-main-thread decode + explicit .close() to free native RAM)
+  if (typeof createImageBitmap === 'function') {
+    let bitmap: ImageBitmap | null = null;
+    try {
+      bitmap = await createImageBitmap(file);
+      return renderToCompressedJpeg(
+        bitmap,
+        bitmap.width,
+        bitmap.height,
+        file,
+        maxWidth,
+        maxHeight,
+        quality
+      );
+    } catch (bitmapErr) {
+      console.warn('createImageBitmap fallback to HTMLImageElement:', bitmapErr);
+    } finally {
+      if (bitmap) {
+        bitmap.close();
+      }
+    }
+  }
+
+  // Fallback to HTMLImageElement + ObjectURL
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
 
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
-
-      let { width, height } = img;
-      if (width <= 0 || height <= 0) {
-        width = 1600;
-        height = 1200;
+      try {
+        const result = renderToCompressedJpeg(
+          img,
+          img.naturalWidth || img.width,
+          img.naturalHeight || img.height,
+          file,
+          maxWidth,
+          maxHeight,
+          quality
+        );
+        resolve(result);
+      } catch (err) {
+        reject(err);
+      } finally {
+        img.src = '';
       }
-
-      // Calculate aspect ratio preserving dimensions
-      if (width > maxWidth || height > maxHeight) {
-        const ratio = Math.min(maxWidth / width, maxHeight / height);
-        width = Math.round(width * ratio);
-        height = Math.round(height * ratio);
-      }
-
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        return reject(new Error('Canvas 2D context is not supported'));
-      }
-
-      // Fill white background (ensures transparent PNG or dark backgrounds don't turn black)
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, width, height);
-
-      // Draw resized image
-      ctx.drawImage(img, 0, 0, width, height);
-
-      // Export as optimized JPEG
-      const base64 = canvas.toDataURL('image/jpeg', quality);
-
-      // Estimate compressed size in bytes (approx 0.75 * base64 length minus header)
-      const commaIdx = base64.indexOf(',');
-      const rawB64Length = commaIdx >= 0 ? base64.length - commaIdx - 1 : base64.length;
-      const compressedSize = Math.round((rawB64Length * 3) / 4);
-
-      const safeName = file.name.replace(/\.[^/.]+$/, '') + '.jpg';
-
-      resolve({
-        base64,
-        mimeType: 'image/jpeg',
-        fileName: safeName,
-        originalSize: file.size,
-        compressedSize
-      });
     };
 
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
+      img.src = '';
       reject(new Error('Failed to load image in browser for compression'));
     };
 
     img.src = objectUrl;
   });
 }
-
