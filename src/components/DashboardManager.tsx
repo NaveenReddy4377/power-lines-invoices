@@ -1253,7 +1253,7 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
       {/* View All Overlay Modal */}
       {viewAllType && (
         <div className="fixed inset-0 z-[300] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 md:p-6 animate-in fade-in duration-150">
-          <div className="bg-white w-full max-w-6xl h-full max-h-[92vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+          <div className="bg-white w-full max-w-7xl h-full max-h-[92vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
             
             {/* Overlay Header */}
             <div className={`px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r ${accentColor === 'blue' ? 'from-blue-50/70' : accentColor === 'purple' ? 'from-purple-50/70' : 'from-amber-50/70'} to-transparent shrink-0`}>
@@ -1490,7 +1490,7 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
                               <td className="px-6 py-3.5 whitespace-nowrap text-xs font-medium text-slate-600">
                                 {dc.date}
                               </td>
-                              <td className="px-6 py-3.5 whitespace-nowrap text-xs font-bold text-slate-800">
+                              <td className="px-6 py-3.5 min-w-[200px] text-xs font-bold text-slate-800 leading-snug break-words">
                                 {dc.customer || '-'}
                               </td>
                               <td className="px-6 py-3.5 whitespace-nowrap text-xs font-semibold text-blue-900">
@@ -1592,8 +1592,8 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
                               <td className="px-6 py-3 whitespace-nowrap">
                                 <span className="text-xs text-slate-500 font-medium">{r.date}</span>
                               </td>
-                              <td className="px-6 py-3 whitespace-nowrap">
-                                <div className="text-sm font-semibold text-slate-800 truncate max-w-[280px]">{r.customer}</div>
+                              <td className="px-6 py-3 min-w-[220px]">
+                                <div className="text-sm font-semibold text-slate-800 leading-snug break-words">{r.customer}</div>
                                 {r.gstin && <div className="text-[10px] text-slate-400 font-mono">GSTIN: {r.gstin}</div>}
                               </td>
                               <td className="px-6 py-3 whitespace-nowrap text-xs text-slate-600 font-medium">
@@ -2071,7 +2071,7 @@ function RecordList({ title, icon, records, type, onViewAll, onExportExcel, onTo
                 <span className="text-[10px] font-mono font-bold text-slate-600">#{r.id}</span>
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-800 truncate">{r.customer}</div>
+                <div className="text-sm font-semibold text-slate-800 leading-snug break-words">{r.customer}</div>
                 <div className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter">{r.date}</div>
               </div>
               <div className="text-right">
