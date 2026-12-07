@@ -53,6 +53,7 @@ create table if not exists public.quotations (
   quotation_date date,
   client_name text,
   total_amount numeric default 0,
+  status text default 'Pending',
   raw_data jsonb,
   created_at timestamptz default now(),
   updated_at timestamptz default now()

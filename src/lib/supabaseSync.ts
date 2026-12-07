@@ -541,7 +541,7 @@ export async function updateQuotationStatusInSupabase(quotationNo: string, newSt
   if (!isSupabaseConfigured() || !supabase || !quotationNo) return false;
   try {
     const cleanNo = quotationNo.trim();
-    const normalized = ['cleared', 'paid'].includes(newStatus.trim().toLowerCase()) ? 'Cleared' : 'Pending';
+    const normalized = ['cleared', 'paid', 'cleared / paid'].includes(newStatus.trim().toLowerCase()) ? 'Cleared' : 'Pending';
 
     const { data } = await supabase
       .from('quotations')
@@ -549,23 +549,35 @@ export async function updateQuotationStatusInSupabase(quotationNo: string, newSt
       .ilike('quotation_no', cleanNo)
       .maybeSingle();
 
-    const rawData = data?.raw_data ? { ...data.raw_data, status: normalized } : undefined;
-
-    const payload: any = {
-      status: normalized,
-      updated_at: new Date().toISOString(),
-    };
-    if (rawData) {
-      payload.raw_data = rawData;
+    if (!data) {
+      return false;
     }
 
+    const rawData = { ...(data.raw_data || {}), status: normalized };
+
+    // Try updating both status column (if present) and raw_data.status
     const { error } = await supabase
       .from('quotations')
-      .update(payload)
+      .update({
+        status: normalized,
+        raw_data: rawData,
+        updated_at: new Date().toISOString(),
+      })
       .ilike('quotation_no', cleanNo);
 
-    if (error) {
-      console.warn('updateQuotationStatusInSupabase error:', error.message);
+    if (!error) return true;
+
+    // Fallback when public.quotations table has no dedicated `status` column
+    const { error: rawErr } = await supabase
+      .from('quotations')
+      .update({
+        raw_data: rawData,
+        updated_at: new Date().toISOString(),
+      })
+      .ilike('quotation_no', cleanNo);
+
+    if (rawErr) {
+      console.warn('updateQuotationStatusInSupabase error:', rawErr.message);
       return false;
     }
     return true;
