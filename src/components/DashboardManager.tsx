@@ -151,6 +151,29 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
     return () => window.removeEventListener('click', handleOutsideClick);
   }, [openMenuId]);
 
+  function matchesFlexibleSearch(query: string, fields: Array<string | number | undefined | null>): boolean {
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) return true;
+
+    const rawText = fields
+      .filter((f) => f !== null && f !== undefined && f !== '')
+      .map((f) => String(f).toLowerCase())
+      .join(' ');
+
+    if (rawText.includes(trimmed)) return true;
+
+    const compactText = rawText.replace(/[^a-z0-9]/g, '');
+    const compactQuery = trimmed.replace(/[^a-z0-9]/g, '');
+    if (compactQuery && compactText.includes(compactQuery)) return true;
+
+    const tokens = trimmed.split(/[\s\-_/.,()]+/).filter(Boolean);
+    if (tokens.length > 0 && tokens.every((tok) => rawText.includes(tok) || compactText.includes(tok.replace(/[^a-z0-9]/g, '')))) {
+      return true;
+    }
+
+    return false;
+  }
+
   // Filtering implementation
   function filterRecords(
     records: Record[], 
@@ -162,14 +185,18 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
   ) {
     let filtered = records;
     
-    if (query) {
-      const q = query.toLowerCase().trim();
-      filtered = filtered.filter(r => 
-        (r.id && r.id.toLowerCase().includes(q)) || 
-        (r.customer && r.customer.toLowerCase().includes(q)) ||
-        (r.gstin && r.gstin.toLowerCase().includes(q)) ||
-        (r.poNumber && r.poNumber.toLowerCase().includes(q)) ||
-        (r.rgpNo && r.rgpNo.toLowerCase().includes(q))
+    if (query && query.trim()) {
+      filtered = filtered.filter(r =>
+        matchesFlexibleSearch(query, [
+          r.id,
+          r.customer,
+          r.gstin,
+          r.poNumber,
+          r.rgpNo,
+          r.date,
+          r.amount,
+          r.status
+        ])
       );
     }
 
@@ -230,13 +257,16 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
 
   const filteredDeliveryChallans = useMemo(() => {
     let filtered = deliveryChallans;
-    if (dcSearchQuery) {
-      const q = dcSearchQuery.toLowerCase();
-      filtered = filtered.filter(dc => 
-        (dc.id && dc.id.toLowerCase().includes(q)) ||
-        (dc.customer && dc.customer.toLowerCase().includes(q)) ||
-        (dc.rgpNo && dc.rgpNo.toLowerCase().includes(q)) ||
-        (dc.rgpDate && dc.rgpDate.toLowerCase().includes(q))
+    if (dcSearchQuery && dcSearchQuery.trim()) {
+      filtered = filtered.filter(dc =>
+        matchesFlexibleSearch(dcSearchQuery, [
+          dc.id,
+          dc.customer,
+          dc.rgpNo,
+          dc.rgpDate,
+          dc.date,
+          dc.status
+        ])
       );
     }
     if (dcDateFilter !== 'all') {
