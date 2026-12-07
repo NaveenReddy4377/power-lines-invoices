@@ -146,6 +146,7 @@ export async function fetchInvoicesFromSupabase(): Promise<any[] | null> {
         status: normalizedStatus,
         poNumber: row.raw_data?.poNumber || '',
         poDate: row.raw_data?.poDate || '',
+        clearanceDetails: row.raw_data?.clearanceDetails || null,
         rawData: row.raw_data,
       };
     });
@@ -154,7 +155,16 @@ export async function fetchInvoicesFromSupabase(): Promise<any[] | null> {
   }
 }
 
-export async function updateInvoiceStatusInSupabase(invoiceNo: string, newStatus: string): Promise<boolean> {
+export async function updateInvoiceStatusInSupabase(
+  invoiceNo: string,
+  newStatus: string,
+  clearanceDetails?: {
+    paymentMode?: string;
+    transactionRef?: string;
+    clearedDate?: string;
+    remarks?: string;
+  }
+): Promise<boolean> {
   if (!isSupabaseConfigured() || !supabase || !invoiceNo) return false;
   try {
     const cleanNo = invoiceNo.trim();
@@ -167,7 +177,13 @@ export async function updateInvoiceStatusInSupabase(invoiceNo: string, newStatus
       .ilike('invoice_no', cleanNo)
       .maybeSingle();
 
-    const rawData = data?.raw_data ? { ...data.raw_data, status: normalized } : undefined;
+    const rawData = data?.raw_data
+      ? {
+          ...data.raw_data,
+          status: normalized,
+          ...(clearanceDetails ? { clearanceDetails } : {}),
+        }
+      : undefined;
 
     const payload: any = {
       status: normalized,
@@ -529,6 +545,9 @@ export async function fetchQuotationsFromSupabase(): Promise<any[] | null> {
         cgst: Math.round(((Number(row.total_amount || 0) / 1.18) * 0.09) * 100) / 100,
         sgst: Math.round(((Number(row.total_amount || 0) / 1.18) * 0.09) * 100) / 100,
         status: normalizedStatus,
+        poNumber: row.raw_data?.poNumber || row.raw_data?.clearanceDetails?.poNumber || '',
+        linkedInvoiceNo: row.raw_data?.linkedInvoiceNo || row.raw_data?.clearanceDetails?.invoiceNo || '',
+        clearanceDetails: row.raw_data?.clearanceDetails || null,
         rawData: row.raw_data,
       };
     });
@@ -537,7 +556,16 @@ export async function fetchQuotationsFromSupabase(): Promise<any[] | null> {
   }
 }
 
-export async function updateQuotationStatusInSupabase(quotationNo: string, newStatus: string): Promise<boolean> {
+export async function updateQuotationStatusInSupabase(
+  quotationNo: string,
+  newStatus: string,
+  clearanceDetails?: {
+    poNumber?: string;
+    invoiceNo?: string;
+    clearedDate?: string;
+    remarks?: string;
+  }
+): Promise<boolean> {
   if (!isSupabaseConfigured() || !supabase || !quotationNo) return false;
   try {
     const cleanNo = quotationNo.trim();
@@ -553,7 +581,17 @@ export async function updateQuotationStatusInSupabase(quotationNo: string, newSt
       return false;
     }
 
-    const rawData = { ...(data.raw_data || {}), status: normalized };
+    const rawData = {
+      ...(data.raw_data || {}),
+      status: normalized,
+      ...(clearanceDetails
+        ? {
+            clearanceDetails,
+            ...(clearanceDetails.poNumber ? { poNumber: clearanceDetails.poNumber } : {}),
+            ...(clearanceDetails.invoiceNo ? { linkedInvoiceNo: clearanceDetails.invoiceNo } : {}),
+          }
+        : {}),
+    };
 
     // Try updating both status column (if present) and raw_data.status
     const { error } = await supabase

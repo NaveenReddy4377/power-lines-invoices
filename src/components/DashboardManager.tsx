@@ -53,6 +53,15 @@ export interface Record {
   validUntil?: string;
   rgpNo?: string;
   rgpDate?: string;
+  linkedInvoiceNo?: string;
+  clearanceDetails?: {
+    paymentMode?: string;
+    transactionRef?: string;
+    clearedDate?: string;
+    poNumber?: string;
+    invoiceNo?: string;
+    remarks?: string;
+  } | null;
 }
 
 export interface DeliveryChallanRecord {
@@ -106,6 +115,17 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncToast, setSyncToast] = useState<string | null>(null);
   const [viewAllType, setViewAllType] = useState<'invoices' | 'quotations' | 'deliveryChallans' | null>(null);
+  const [clearModal, setClearModal] = useState<{
+    type: 'invoices' | 'quotations';
+    record: Record;
+    paymentMode: string;
+    transactionRef: string;
+    clearedDate: string;
+    poNumber: string;
+    invoiceNo: string;
+    remarks: string;
+  } | null>(null);
+  const [isSavingClearance, setIsSavingClearance] = useState(false);
 
   useEffect(() => {
     setInvoicesState(invoices);
@@ -210,6 +230,12 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
           r.gstin,
           r.poNumber,
           r.rgpNo,
+          r.linkedInvoiceNo,
+          r.clearanceDetails?.paymentMode,
+          r.clearanceDetails?.transactionRef,
+          r.clearanceDetails?.poNumber,
+          r.clearanceDetails?.invoiceNo,
+          r.clearanceDetails?.remarks,
           r.date,
           r.amount,
           r.status
@@ -596,6 +622,26 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
 
   const handleToggleStatus = async (type: 'invoices' | 'quotations', id: string, currentStatus: string) => {
     const isCurrentlyCleared = isStatusCleared(currentStatus);
+
+    // If marking from Pending -> Cleared, open modal to ask for transaction / PO / invoice details
+    if (!isCurrentlyCleared) {
+      const list = type === 'invoices' ? invoicesState : quotationsState;
+      const rec = list.find(r => r.id === id);
+      if (rec) {
+        setClearModal({
+          type,
+          record: rec,
+          paymentMode: rec.clearanceDetails?.paymentMode || 'NEFT',
+          transactionRef: rec.clearanceDetails?.transactionRef || '',
+          clearedDate: rec.clearanceDetails?.clearedDate || new Date().toISOString().split('T')[0],
+          poNumber: rec.poNumber || rec.clearanceDetails?.poNumber || '',
+          invoiceNo: rec.linkedInvoiceNo || rec.clearanceDetails?.invoiceNo || '',
+          remarks: rec.clearanceDetails?.remarks || ''
+        });
+        return;
+      }
+    }
+
     const newStatus: 'Cleared' | 'Pending' = isCurrentlyCleared ? 'Pending' : 'Cleared';
     
     // Optimistic update
@@ -618,6 +664,60 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
       }
     } catch (err: any) {
       alert('Error: ' + err.message);
+    }
+  };
+
+  const handleConfirmClearance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clearModal) return;
+
+    const { type, record, paymentMode, transactionRef, clearedDate, poNumber, invoiceNo, remarks } = clearModal;
+    const clearanceDetails =
+      type === 'invoices'
+        ? {
+            paymentMode: paymentMode.trim(),
+            transactionRef: transactionRef.trim(),
+            clearedDate: clearedDate.trim(),
+            remarks: remarks.trim()
+          }
+        : {
+            poNumber: poNumber.trim(),
+            invoiceNo: invoiceNo.trim(),
+            clearedDate: clearedDate.trim(),
+            remarks: remarks.trim()
+          };
+
+    setIsSavingClearance(true);
+    try {
+      const res = await updateRecordStatus(type, record.id, 'Cleared', clearanceDetails);
+      if (res.success) {
+        if (type === 'invoices') {
+          setInvoicesState(prev =>
+            prev.map(r => (r.id === record.id ? { ...r, status: 'Cleared', clearanceDetails } : r))
+          );
+        } else {
+          setQuotationsState(prev =>
+            prev.map(r =>
+              r.id === record.id
+                ? {
+                    ...r,
+                    status: 'Cleared',
+                    clearanceDetails,
+                    ...(clearanceDetails.poNumber ? { poNumber: clearanceDetails.poNumber } : {}),
+                    ...(clearanceDetails.invoiceNo ? { linkedInvoiceNo: clearanceDetails.invoiceNo } : {})
+                  }
+                : r
+            )
+          );
+        }
+        setClearModal(null);
+      } else {
+        alert('Failed to mark as Cleared: ' + (res.error || 'Unknown error'));
+      }
+    } catch (err: any) {
+      alert('Error: ' + err.message);
+    } finally {
+      setIsSavingClearance(false);
     }
   };
 
@@ -1648,6 +1748,42 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
                               <td className="px-6 py-3 min-w-[220px]">
                                 <div className="text-sm font-semibold text-slate-800 leading-snug break-words">{r.customer}</div>
                                 {r.gstin && <div className="text-[10px] text-slate-400 font-mono">GSTIN: {r.gstin}</div>}
+                                {isStatusCleared(r.status) && r.clearanceDetails && (
+                                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                    {viewAllType === 'invoices' ? (
+                                      <>
+                                        {r.clearanceDetails.paymentMode && (
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                            {r.clearanceDetails.paymentMode}
+                                          </span>
+                                        )}
+                                        {r.clearanceDetails.transactionRef && (
+                                          <span className="text-[10px] font-mono text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
+                                            Ref: {r.clearanceDetails.transactionRef}
+                                          </span>
+                                        )}
+                                        {r.clearanceDetails.clearedDate && (
+                                          <span className="text-[10px] text-slate-400">
+                                            Cleared {r.clearanceDetails.clearedDate}
+                                          </span>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <>
+                                        {(r.clearanceDetails.poNumber || r.poNumber) && (
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold">
+                                            PO: {r.clearanceDetails.poNumber || r.poNumber}
+                                          </span>
+                                        )}
+                                        {(r.clearanceDetails.invoiceNo || r.linkedInvoiceNo) && (
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                            Inv: {r.clearanceDetails.invoiceNo || r.linkedInvoiceNo}
+                                          </span>
+                                        )}
+                                      </>
+                                    )}
+                                  </div>
+                                )}
                               </td>
                               <td className="px-6 py-3 whitespace-nowrap text-xs text-slate-600 font-medium">
                                 {viewAllType === 'invoices' ? (r.poNumber || '-') : (r.rgpNo || '-')}
@@ -1989,6 +2125,161 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
           )}
         </div>
       </div>
+
+      {/* Clearance Details Modal (Pending -> Cleared) */}
+      {clearModal && (
+        <div className="fixed inset-0 z-[450] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-150">
+            <div className={`px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r ${clearModal.type === 'invoices' ? 'from-blue-50 to-emerald-50/40' : 'from-purple-50 to-emerald-50/40'}`}>
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    Mark {clearModal.type === 'invoices' ? 'Invoice' : 'Quotation'} as Cleared
+                  </h3>
+                  <p className="text-[11px] font-mono text-slate-500">
+                    #{clearModal.record.id} · ₹{Number(clearModal.record.amount || 0).toLocaleString('en-IN')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isSavingClearance && setClearModal(null)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmClearance} className="p-5 space-y-4">
+              <div className="bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Customer / Party</div>
+                <div className="text-xs font-bold text-slate-800 mt-0.5 break-words">{clearModal.record.customer}</div>
+              </div>
+
+              {clearModal.type === 'invoices' ? (
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                      Payment Mode
+                    </label>
+                    <select
+                      value={clearModal.paymentMode}
+                      onChange={(e) => setClearModal({ ...clearModal, paymentMode: e.target.value })}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                    >
+                      <option value="NEFT">NEFT / RTGS / Bank Transfer</option>
+                      <option value="GPay / UPI">GPay / PhonePe / UPI</option>
+                      <option value="Cheque">Cheque</option>
+                      <option value="Cash">Cash</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                      Transaction / UTR / Cheque No.
+                    </label>
+                    <input
+                      type="text"
+                      value={clearModal.transactionRef}
+                      onChange={(e) => setClearModal({ ...clearModal, transactionRef: e.target.value })}
+                      placeholder="e.g. UTR 42891924192 or Chq #48102"
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                      autoFocus
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                      PO Number (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={clearModal.poNumber}
+                      onChange={(e) => setClearModal({ ...clearModal, poNumber: e.target.value })}
+                      placeholder="e.g. PO/26-27/0142"
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-500"
+                      autoFocus
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                      Invoice Number (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={clearModal.invoiceNo}
+                      onChange={(e) => setClearModal({ ...clearModal, invoiceNo: e.target.value })}
+                      placeholder="e.g. PLEW001348"
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-500"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                    Cleared Date
+                  </label>
+                  <input
+                    type="date"
+                    value={clearModal.clearedDate}
+                    onChange={(e) => setClearModal({ ...clearModal, clearedDate: e.target.value })}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                    Remarks (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={clearModal.remarks}
+                    onChange={(e) => setClearModal({ ...clearModal, remarks: e.target.value })}
+                    placeholder="Any note..."
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setClearModal(null)}
+                  disabled={isSavingClearance}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingClearance}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {isSavingClearance ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Confirm & Mark Cleared</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -2162,6 +2453,37 @@ function RecordList({ title, icon, records, totalCount, clearedCount, pendingCou
                 <div className="text-[13px] font-bold text-slate-800 leading-snug break-words">
                   {r.customer || '—'}
                 </div>
+                {isStatusCleared(r.status) && r.clearanceDetails && (
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                    {type === 'invoices' ? (
+                      <>
+                        {r.clearanceDetails.paymentMode && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold">
+                            {r.clearanceDetails.paymentMode}
+                          </span>
+                        )}
+                        {r.clearanceDetails.transactionRef && (
+                          <span className="text-[10px] font-mono text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
+                            {r.clearanceDetails.transactionRef}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {(r.clearanceDetails.poNumber || r.poNumber) && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[9px] font-bold">
+                            PO: {r.clearanceDetails.poNumber || r.poNumber}
+                          </span>
+                        )}
+                        {(r.clearanceDetails.invoiceNo || r.linkedInvoiceNo) && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold">
+                            Inv: {r.clearanceDetails.invoiceNo || r.linkedInvoiceNo}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Right: Amount + Status + Actions */}

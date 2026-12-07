@@ -954,7 +954,21 @@ export async function saveMotorQuotation(data: any) {
   }
 }
 
-export async function updateRecordStatus(type: 'invoices' | 'quotations', id: string, newStatus: string) {
+export interface ClearanceDetails {
+  paymentMode?: string;
+  transactionRef?: string;
+  clearedDate?: string;
+  poNumber?: string;
+  invoiceNo?: string;
+  remarks?: string;
+}
+
+export async function updateRecordStatus(
+  type: 'invoices' | 'quotations',
+  id: string,
+  newStatus: string,
+  clearanceDetails?: ClearanceDetails
+) {
   try {
     const cleanId = (id || '').trim();
     const normStatus: 'Cleared' | 'Pending' = ['cleared', 'paid', 'cleared / paid'].includes(newStatus.trim().toLowerCase())
@@ -984,6 +998,13 @@ export async function updateRecordStatus(type: 'invoices' | 'quotations', id: st
             try {
               const parsed = JSON.parse(raw);
               parsed.status = normStatus;
+              if (clearanceDetails) {
+                parsed.clearanceDetails = clearanceDetails;
+                if (type === 'quotations') {
+                  if (clearanceDetails.poNumber) parsed.poNumber = clearanceDetails.poNumber;
+                  if (clearanceDetails.invoiceNo) parsed.linkedInvoiceNo = clearanceDetails.invoiceNo;
+                }
+              }
               row.set('RawData', JSON.stringify(parsed));
             } catch (e) {
               console.error('Failed to update RawData JSON:', e);
@@ -1003,9 +1024,9 @@ export async function updateRecordStatus(type: 'invoices' | 'quotations', id: st
     // 2. Concurrently update Supabase database
     const supabasePromise = (async () => {
       if (type === 'invoices') {
-        return await updateInvoiceStatusInSupabase(cleanId, normStatus);
+        return await updateInvoiceStatusInSupabase(cleanId, normStatus, clearanceDetails);
       } else {
-        return await updateQuotationStatusInSupabase(cleanId, normStatus);
+        return await updateQuotationStatusInSupabase(cleanId, normStatus, clearanceDetails);
       }
     })();
 
