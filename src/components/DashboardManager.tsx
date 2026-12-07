@@ -968,8 +968,11 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
         {/* Invoice Summary List */}
         <RecordList 
           title="Invoice Management"
-          icon={<FileText className="w-4 h-4 text-slate-400" />}
+          icon={<FileText className="w-4 h-4 text-blue-600" />}
           records={invoicesState.slice(0, 10)}
+          totalCount={invoicesState.length}
+          clearedCount={invoicesState.filter(r => isStatusCleared(r.status)).length}
+          pendingCount={invoicesState.filter(r => !isStatusCleared(r.status)).length}
           type="invoices"
           onViewAll={() => setViewAllType('invoices')}
           onExportExcel={() => handleExportInvoicesExcel()}
@@ -982,8 +985,11 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
         {/* Quotation Summary List */}
         <RecordList 
           title="Quotation History"
-          icon={<Quote className="w-4 h-4 text-slate-400" />}
+          icon={<Quote className="w-4 h-4 text-purple-600" />}
           records={quotationsState.slice(0, 10)}
+          totalCount={quotationsState.length}
+          clearedCount={quotationsState.filter(r => isStatusCleared(r.status)).length}
+          pendingCount={quotationsState.filter(r => !isStatusCleared(r.status)).length}
           type="quotations"
           onViewAll={() => setViewAllType('quotations')}
           onExportExcel={() => handleExportQuotationsExcel()}
@@ -2072,45 +2078,66 @@ function DownloadButton({
   );
 }
 
-function RecordList({ title, icon, records, type, onViewAll, onExportExcel, onToggleStatus, onDownloadRecord, downloadingId, accentColor }: any) {
+function RecordList({ title, icon, records, totalCount, clearedCount, pendingCount, type, onViewAll, onExportExcel, onToggleStatus, onDownloadRecord, downloadingId, accentColor }: any) {
   const isBlue = accentColor === 'blue';
+  const submitted = totalCount ?? records.length;
+  const cleared = clearedCount ?? 0;
+  const pending = pendingCount ?? 0;
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col h-full">
-      <div className={`flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-slate-100 bg-gradient-to-r ${isBlue ? 'from-blue-50/60 via-white to-white' : 'from-purple-50/60 via-white to-white'} sticky top-0 z-10 shrink-0`}>
-        <div className="flex items-center gap-2.5">
-          <div className={`w-8 h-8 rounded-xl flex items-center justify-center border shadow-xs ${isBlue ? 'bg-blue-50 border-blue-100' : 'bg-purple-50 border-purple-100'}`}>
-            {icon}
+      <div className={`border-b border-slate-100 bg-gradient-to-r ${isBlue ? 'from-blue-50/60 via-white to-white' : 'from-purple-50/60 via-white to-white'} sticky top-0 z-10 shrink-0`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center border shadow-xs ${isBlue ? 'bg-blue-50 border-blue-100' : 'bg-purple-50 border-purple-100'}`}>
+              {icon}
+            </div>
+            <div>
+              <h3 className="font-bold text-slate-900 text-sm leading-tight whitespace-nowrap">{title}</h3>
+              <p className="text-[10px] font-medium text-slate-400">Showing latest {records.length} of {submitted}</p>
+            </div>
           </div>
-          <div>
-            <h3 className="font-bold text-slate-900 text-sm leading-tight whitespace-nowrap">{title}</h3>
-            <p className="text-[10px] font-medium text-slate-400">{records.length} recent records</p>
+          <div className="flex items-center gap-1.5">
+            {onExportExcel && (
+              <button
+                onClick={onExportExcel}
+                className="text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg px-2.5 py-1.5 transition shadow-xs flex items-center gap-1 cursor-pointer"
+                title={`Export ${title} to Excel`}
+              >
+                <FileSpreadsheet className="w-3 h-3 text-emerald-600" />
+                <span>EXCEL</span>
+              </button>
+            )}
+
+            <button 
+              onClick={onViewAll}
+              className={`text-[10px] font-bold ${isBlue ? 'text-blue-600 hover:bg-blue-50/70' : 'text-purple-600 hover:bg-purple-50/70'} border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white transition shadow-xs cursor-pointer`}
+            >
+              VIEW ALL
+            </button>
+
+            <Link 
+              href={`/${type}/new`} 
+              className={`text-[10px] font-bold text-white ${isBlue ? 'bg-blue-600 hover:bg-blue-700' : 'bg-purple-600 hover:bg-purple-700'} rounded-lg px-2.5 py-1.5 transition shadow-xs flex items-center gap-1`}
+            >
+              NEW <ArrowRight className="w-2.5 h-2.5" />
+            </Link>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          {onExportExcel && (
-            <button
-              onClick={onExportExcel}
-              className="text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg px-2.5 py-1.5 transition shadow-xs flex items-center gap-1 cursor-pointer"
-              title={`Export ${title} to Excel`}
-            >
-              <FileSpreadsheet className="w-3 h-3 text-emerald-600" />
-              <span>EXCEL</span>
-            </button>
-          )}
 
-          <button 
-            onClick={onViewAll}
-            className={`text-[10px] font-bold ${isBlue ? 'text-blue-600 hover:bg-blue-50/70' : 'text-purple-600 hover:bg-purple-50/70'} border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white transition shadow-xs cursor-pointer`}
-          >
-            VIEW ALL
-          </button>
-
-          <Link 
-            href={`/${type}/new`} 
-            className={`text-[10px] font-bold text-white ${isBlue ? 'bg-blue-600 hover:bg-blue-700' : 'bg-purple-600 hover:bg-purple-700'} rounded-lg px-2.5 py-1.5 transition shadow-xs flex items-center gap-1`}
-          >
-            NEW <ArrowRight className="w-2.5 h-2.5" />
-          </Link>
+        {/* Submitted / Cleared / Pending Summary Strip */}
+        <div className="grid grid-cols-3 gap-2 px-5 pb-3.5">
+          <div className={`rounded-xl px-3 py-2 border ${isBlue ? 'bg-blue-50/50 border-blue-100' : 'bg-purple-50/50 border-purple-100'}`}>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Submitted</div>
+            <div className={`text-base font-extrabold tabular-nums ${isBlue ? 'text-blue-700' : 'text-purple-700'}`}>{submitted}</div>
+          </div>
+          <div className="rounded-xl px-3 py-2 border bg-emerald-50/60 border-emerald-100">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Cleared</div>
+            <div className="text-base font-extrabold tabular-nums text-emerald-700">{cleared}</div>
+          </div>
+          <div className="rounded-xl px-3 py-2 border bg-amber-50/60 border-amber-100">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Pending</div>
+            <div className="text-base font-extrabold tabular-nums text-amber-700">{pending}</div>
+          </div>
         </div>
       </div>
 

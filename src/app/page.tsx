@@ -12,17 +12,30 @@ export default async function Dashboard() {
 
   let overdueAmount = 0;
   let overdueCount = 0;
+  let clearedInvoicesCount = 0;
+  let clearedQuotationsCount = 0;
   
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
+  const isCleared = (st?: string) =>
+    ['cleared', 'paid', 'cleared / paid'].includes(String(st || '').trim().toLowerCase());
+
   stats.recentInvoices.forEach((inv: any) => {
-    if (inv.status === 'Pending' && inv.dueDate) {
+    if (isCleared(inv.status)) {
+      clearedInvoicesCount++;
+    } else if (inv.dueDate) {
       const due = new Date(inv.dueDate);
       if (due < today) {
         overdueAmount += inv.amount;
         overdueCount++;
       }
+    }
+  });
+
+  stats.recentQuotations.forEach((q: any) => {
+    if (isCleared(q.status)) {
+      clearedQuotationsCount++;
     }
   });
 
@@ -78,7 +91,7 @@ export default async function Dashboard() {
             iconBg="bg-emerald-50"
             label="Total Revenue"
             value={`₹ ${stats.totalRevenue.toLocaleString('en-IN')}`}
-            badge="LIVE"
+            badge={`${clearedInvoicesCount}/${stats.recentInvoices.length} Cleared`}
             badgeColor="text-emerald-700 bg-emerald-50 border-emerald-200"
           />
           <StatCard
@@ -94,16 +107,16 @@ export default async function Dashboard() {
             iconBg="bg-blue-50"
             label="Customers Billed"
             value={String(stats.customers)}
-            badge="LIVE"
-            badgeColor="text-emerald-700 bg-emerald-50 border-emerald-200"
+            badge={`${stats.recentInvoices.length} Invoices`}
+            badgeColor="text-blue-700 bg-blue-50 border-blue-200"
           />
           <StatCard
             icon={<Quote className="w-5 h-5 text-purple-600" />}
             iconBg="bg-purple-50"
             label="Quotations Raised"
             value={String(stats.recentQuotations.length)}
-            badge="LIVE"
-            badgeColor="text-emerald-700 bg-emerald-50 border-emerald-200"
+            badge={`${clearedQuotationsCount} Cleared`}
+            badgeColor="text-purple-700 bg-purple-50 border-purple-200"
           />
         </div>
 
