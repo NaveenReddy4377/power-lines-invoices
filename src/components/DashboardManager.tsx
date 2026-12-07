@@ -155,19 +155,36 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
     const trimmed = query.trim().toLowerCase();
     if (!trimmed) return true;
 
-    const rawText = fields
+    const fieldStrings = fields
       .filter((f) => f !== null && f !== undefined && f !== '')
-      .map((f) => String(f).toLowerCase())
-      .join(' ');
+      .map((f) => String(f).toLowerCase());
 
-    if (rawText.includes(trimmed)) return true;
+    const rawText = fieldStrings.join(' ');
 
-    const compactText = rawText.replace(/[^a-z0-9]/g, '');
+    // 1. Direct substring match inside any individual field
+    if (fieldStrings.some((f) => f.includes(trimmed))) return true;
+
+    // 2. Space & symbol-stripped match within any individual field (e.g. "UNIT - 1" matches "UNIT-1" / "UNIT1")
     const compactQuery = trimmed.replace(/[^a-z0-9]/g, '');
-    if (compactQuery && compactText.includes(compactQuery)) return true;
+    if (compactQuery && fieldStrings.some((f) => f.replace(/[^a-z0-9]/g, '').includes(compactQuery))) {
+      return true;
+    }
 
-    const tokens = trimmed.split(/[\s\-_/.,()]+/).filter(Boolean);
-    if (tokens.length > 0 && tokens.every((tok) => rawText.includes(tok) || compactText.includes(tok.replace(/[^a-z0-9]/g, '')))) {
+    // 3. Tokenized match across fields (handles reordered/skipped words, while keeping single digits like "1" exact)
+    const spacedText = ' ' + rawText.replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+    const compactText = rawText.replace(/[^a-z0-9]/g, '');
+    const tokens = trimmed.replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+
+    if (
+      tokens.length > 0 &&
+      tokens.every((tok) => {
+        if (/^\d$/.test(tok)) {
+          // Single-digit numbers (e.g. Unit "1", "2", "3") must match as a standalone token, not inside GSTIN/dates
+          return spacedText.includes(` ${tok} `);
+        }
+        return rawText.includes(tok) || spacedText.includes(` ${tok} `) || compactText.includes(tok);
+      })
+    ) {
       return true;
     }
 
