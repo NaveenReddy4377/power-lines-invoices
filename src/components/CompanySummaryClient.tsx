@@ -56,8 +56,21 @@ function normalizeCompanyKey(name?: string): string {
     .replace(/[-–—_/]+/g, ' ')
     .replace(/\bPVT\b/g, 'PRIVATE')
     .replace(/\bLTD\b/g, 'LIMITED')
+    .replace(/\bSPECIALITIES\b|\bSPECIALTIES\b/g, 'SPECIALITY')
+    .replace(/\bINDUSTRIES\b/g, 'INDUSTRY')
+    .replace(/\bLABORATORIES\b/g, 'LABORATORY')
+    .replace(/\bTECHNOLOGIES\b/g, 'TECHNOLOGY')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .split(' ')
+    .map((word) => {
+      // Normalize singular/plural differences (e.g. FORMULATIONS vs FORMULATION)
+      if (word.length >= 6 && word.endsWith('S') && !word.endsWith('SS') && !word.endsWith('US') && !word.endsWith('IS')) {
+        return word.slice(0, -1);
+      }
+      return word;
+    })
+    .join(' ');
   return cleaned || 'UNKNOWN / UNSPECIFIED';
 }
 
