@@ -119,6 +119,7 @@ export default function CompanySummaryClient({
   const [activeFilter, setActiveFilter] = useState<'all' | 'pending_bills' | 'quotations' | 'cash_bills' | 'delivery_challans'>('all');
   const [sortBy, setSortBy] = useState<'pending_amount' | 'records' | 'name'>('pending_amount');
   const [expandedCompany, setExpandedCompany] = useState<string | null>(null);
+  const [innerSearch, setInnerSearch] = useState('');
   const [activeTabByCompany, setActiveTabByCompany] = useState<Record<string, 'invoices' | 'quotations' | 'cashBills' | 'deliveryChallans'>>({});
   const [pendingOnlyInvoices, setPendingOnlyInvoices] = useState(true);
 
@@ -499,7 +500,27 @@ export default function CompanySummaryClient({
             filteredCompanies.map((company) => {
               const isExpanded = expandedCompany === company.key;
               const activeTab = getActiveTab(company);
-              const displayedInvoices = pendingOnlyInvoices ? company.pendingInvoices : company.invoices;
+              const baseInvoices = pendingOnlyInvoices ? company.pendingInvoices : company.invoices;
+              const displayedInvoices = innerSearch.trim()
+                ? baseInvoices.filter((inv) =>
+                    matchesFlexibleSearch(innerSearch, [inv.id, inv.date, inv.dueDate, inv.poNumber, inv.amount, inv.status])
+                  )
+                : baseInvoices;
+              const displayedQuotations = innerSearch.trim()
+                ? company.quotations.filter((q) =>
+                    matchesFlexibleSearch(innerSearch, [q.id, q.date, q.rgpNo, q.poNumber, q.linkedInvoiceNo, q.amount, q.status])
+                  )
+                : company.quotations;
+              const displayedCashBills = innerSearch.trim()
+                ? company.cashBills.filter((cb) =>
+                    matchesFlexibleSearch(innerSearch, [cb.id, cb.date, cb.phone, cb.paymentMode, cb.amount, cb.status])
+                  )
+                : company.cashBills;
+              const displayedDCs = innerSearch.trim()
+                ? company.deliveryChallans.filter((dc) =>
+                    matchesFlexibleSearch(innerSearch, [dc.id, dc.date, dc.rgpNo, dc.rgpDate, dc.quotationRaised, dc.status])
+                  )
+                : company.deliveryChallans;
 
               return (
                 <div
@@ -508,7 +529,10 @@ export default function CompanySummaryClient({
                 >
                   {/* Company Header Row */}
                   <div
-                    onClick={() => setExpandedCompany(isExpanded ? null : company.key)}
+                    onClick={() => {
+                      setExpandedCompany(isExpanded ? null : company.key);
+                      setInnerSearch('');
+                    }}
                     className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer hover:bg-slate-50/80 transition-colors"
                   >
                     <div className="min-w-0 flex-1">
@@ -593,59 +617,82 @@ export default function CompanySummaryClient({
                   {/* Expanded Detail Tabs */}
                   {isExpanded && (
                     <div className="border-t border-slate-200 bg-slate-50/70">
-                      {/* Tab Bar */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-3 pb-2 border-b border-slate-200 bg-white">
-                        <div className="flex flex-wrap gap-1.5">
-                          {[
-                            {
-                              id: 'invoices',
-                              label: `Invoices (${company.invoices.length})`,
-                              badge: company.pendingInvoices.length > 0 ? `${company.pendingInvoices.length} Pending` : undefined,
-                            },
-                            { id: 'quotations', label: `Quotations (${company.quotations.length})` },
-                            { id: 'cashBills', label: `Cash Bills (${company.cashBills.length})` },
-                            { id: 'deliveryChallans', label: `Delivery Challans (${company.deliveryChallans.length})` },
-                          ].map((t) => (
+                      {/* Tab Bar + Inside-Company Search */}
+                      <div className="px-5 pt-3 pb-3 border-b border-slate-200 bg-white space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              {
+                                id: 'invoices',
+                                label: `Invoices (${company.invoices.length})`,
+                                badge: company.pendingInvoices.length > 0 ? `${company.pendingInvoices.length} Pending` : undefined,
+                              },
+                              { id: 'quotations', label: `Quotations (${company.quotations.length})` },
+                              { id: 'cashBills', label: `Cash Bills (${company.cashBills.length})` },
+                              { id: 'deliveryChallans', label: `Delivery Challans (${company.deliveryChallans.length})` },
+                            ].map((t) => (
+                              <button
+                                key={t.id}
+                                onClick={() =>
+                                  setActiveTabByCompany((prev) => ({ ...prev, [company.key]: t.id as any }))
+                                }
+                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                                  activeTab === t.id
+                                    ? 'bg-slate-900 text-white shadow-xs'
+                                    : 'text-slate-600 hover:bg-slate-100'
+                                }`}
+                              >
+                                <span>{t.label}</span>
+                                {t.badge && (
+                                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-red-500 text-white">
+                                    {t.badge}
+                                  </span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
+
+                          {activeTab === 'invoices' && (
                             <button
-                              key={t.id}
-                              onClick={() =>
-                                setActiveTabByCompany((prev) => ({ ...prev, [company.key]: t.id as any }))
-                              }
-                              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                                activeTab === t.id
-                                  ? 'bg-slate-900 text-white shadow-xs'
-                                  : 'text-slate-600 hover:bg-slate-100'
+                              onClick={() => setPendingOnlyInvoices((v) => !v)}
+                              className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer transition-colors ${
+                                pendingOnlyInvoices
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : 'bg-white text-slate-600 border-slate-200'
                               }`}
                             >
-                              <span>{t.label}</span>
-                              {t.badge && (
-                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-red-500 text-white">
-                                  {t.badge}
-                                </span>
-                              )}
+                              {pendingOnlyInvoices ? 'Showing Pending Only (Show All)' : 'Showing All Invoices (Pending Only)'}
                             </button>
-                          ))}
+                          )}
                         </div>
 
-                        {activeTab === 'invoices' && (
-                          <button
-                            onClick={() => setPendingOnlyInvoices((v) => !v)}
-                            className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer transition-colors ${
-                              pendingOnlyInvoices
-                                ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                : 'bg-white text-slate-600 border-slate-200'
-                            }`}
-                          >
-                            {pendingOnlyInvoices ? 'Showing Pending Only (Show All)' : 'Showing All Invoices (Pending Only)'}
-                          </button>
-                        )}
+                        {/* Search inside this company's entries */}
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={innerSearch}
+                            onChange={(e) => setInnerSearch(e.target.value)}
+                            placeholder={`Search inside ${company.name} (ID, RGP No, PO No, Date, Amount, Status)...`}
+                            className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                          />
+                          {innerSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setInnerSearch('')}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       {/* Tab Content Table */}
-                      <div className="overflow-x-auto bg-white">
+                      <div className="overflow-x-auto max-h-[420px] overflow-y-auto bg-white">
                         {activeTab === 'invoices' && (
                           <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase">
+                            <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase sticky top-0 z-10">
                               <tr>
                                 <th className="px-5 py-2.5">Invoice No</th>
                                 <th className="px-5 py-2.5">Date</th>
@@ -707,7 +754,7 @@ export default function CompanySummaryClient({
 
                         {activeTab === 'quotations' && (
                           <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase">
+                            <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase sticky top-0 z-10">
                               <tr>
                                 <th className="px-5 py-2.5">Quotation No</th>
                                 <th className="px-5 py-2.5">Date</th>
@@ -719,14 +766,14 @@ export default function CompanySummaryClient({
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                              {company.quotations.length === 0 ? (
+                              {displayedQuotations.length === 0 ? (
                                 <tr>
                                   <td colSpan={7} className="px-5 py-6 text-center text-slate-400">
-                                    No quotations for this company.
+                                    No quotations matching your search for this company.
                                   </td>
                                 </tr>
                               ) : (
-                                company.quotations.map((q, i) => (
+                                displayedQuotations.map((q, i) => (
                                   <tr key={`${q.id}-${i}`} className="hover:bg-slate-50">
                                     <td className="px-5 py-2.5 font-mono font-bold text-purple-700">#{q.id}</td>
                                     <td className="px-5 py-2.5 text-slate-600">{q.date}</td>
@@ -768,7 +815,7 @@ export default function CompanySummaryClient({
 
                         {activeTab === 'cashBills' && (
                           <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase">
+                            <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase sticky top-0 z-10">
                               <tr>
                                 <th className="px-5 py-2.5">Bill No</th>
                                 <th className="px-5 py-2.5">Date</th>
@@ -780,14 +827,14 @@ export default function CompanySummaryClient({
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                              {company.cashBills.length === 0 ? (
+                              {displayedCashBills.length === 0 ? (
                                 <tr>
                                   <td colSpan={7} className="px-5 py-6 text-center text-slate-400">
-                                    No cash bills for this company.
+                                    No cash bills matching your search for this company.
                                   </td>
                                 </tr>
                               ) : (
-                                company.cashBills.map((cb, i) => (
+                                displayedCashBills.map((cb, i) => (
                                   <tr key={`${cb.id}-${i}`} className="hover:bg-slate-50">
                                     <td className="px-5 py-2.5 font-mono font-bold text-emerald-700">{cb.id}</td>
                                     <td className="px-5 py-2.5 text-slate-600">{cb.date}</td>
@@ -825,7 +872,7 @@ export default function CompanySummaryClient({
 
                         {activeTab === 'deliveryChallans' && (
                           <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase">
+                            <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase sticky top-0 z-10">
                               <tr>
                                 <th className="px-5 py-2.5">DC No</th>
                                 <th className="px-5 py-2.5">DC Date</th>
@@ -837,14 +884,14 @@ export default function CompanySummaryClient({
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                              {company.deliveryChallans.length === 0 ? (
+                              {displayedDCs.length === 0 ? (
                                 <tr>
                                   <td colSpan={7} className="px-5 py-6 text-center text-slate-400">
-                                    No delivery challans for this company.
+                                    No delivery challans matching your search for this company.
                                   </td>
                                 </tr>
                               ) : (
-                                company.deliveryChallans.map((dc, i) => (
+                                displayedDCs.map((dc, i) => (
                                   <tr key={`${dc.id}-${i}`} className="hover:bg-slate-50">
                                     <td className="px-5 py-2.5 font-mono font-bold text-amber-700">#{dc.id}</td>
                                     <td className="px-5 py-2.5 text-slate-600">{dc.date}</td>
