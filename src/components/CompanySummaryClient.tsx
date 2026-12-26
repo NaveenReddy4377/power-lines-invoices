@@ -49,7 +49,15 @@ interface CompanyGroup {
 
 function normalizeCompanyKey(name?: string): string {
   if (!name) return 'UNKNOWN / UNSPECIFIED';
-  const cleaned = name.trim().toUpperCase().replace(/\s+/g, ' ');
+  const cleaned = name
+    .trim()
+    .toUpperCase()
+    .replace(/[.,()'"`]/g, ' ')
+    .replace(/[-–—_/]+/g, ' ')
+    .replace(/\bPVT\b/g, 'PRIVATE')
+    .replace(/\bLTD\b/g, 'LIMITED')
+    .replace(/\s+/g, ' ')
+    .trim();
   return cleaned || 'UNKNOWN / UNSPECIFIED';
 }
 
