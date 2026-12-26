@@ -114,7 +114,7 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
   const [quotationsState, setQuotationsState] = useState<Record[]>(quotations);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncToast, setSyncToast] = useState<string | null>(null);
-  const [viewAllType, setViewAllType] = useState<'invoices' | 'quotations' | 'deliveryChallans' | null>(null);
+  const [viewAllType, setViewAllType] = useState<'invoices' | 'quotations' | 'deliveryChallans' | 'cashBills' | null>(null);
   const [clearModal, setClearModal] = useState<{
     type: 'invoices' | 'quotations';
     record: Record;
@@ -616,9 +616,57 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
     }
   };
 
+  const filteredCashBills = useMemo(() => {
+    let filtered = cashBills;
+    if (searchQuery && searchQuery.trim()) {
+      filtered = filtered.filter(cb =>
+        matchesFlexibleSearch(searchQuery, [
+          cb.id,
+          cb.customer,
+          cb.phone,
+          cb.paymentMode,
+          cb.date,
+          cb.amount,
+          cb.status
+        ])
+      );
+    }
+    if (statusFilter !== 'all') {
+      filtered = filtered.filter(cb => {
+        const isPaid = String(cb.status || '').trim().toLowerCase() === 'paid' || isStatusCleared(cb.status);
+        if (statusFilter === 'Cleared') return isPaid;
+        if (statusFilter === 'Pending') return !isPaid;
+        return true;
+      });
+    }
+    if (dateFilter === 'custom') {
+      if (customStartDate) filtered = filtered.filter(cb => cb.date >= customStartDate);
+      if (customEndDate) filtered = filtered.filter(cb => cb.date <= customEndDate);
+    } else if (dateFilter === 'this_fy') {
+      const now = new Date();
+      const currentYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+      const startFY = `${currentYear}-04-01`;
+      const endFY = `${currentYear + 1}-03-31`;
+      filtered = filtered.filter(cb => cb.date >= startFY && cb.date <= endFY);
+    } else if (dateFilter === 'this_month' || dateFilter === 'last_month') {
+      const now = new Date();
+      const thisMonth = now.getMonth();
+      const thisYear = now.getFullYear();
+      filtered = filtered.filter(cb => {
+        const d = new Date(cb.date);
+        if (isNaN(d.getTime())) return true;
+        if (dateFilter === 'this_month') return d.getMonth() === thisMonth && d.getFullYear() === thisYear;
+        const lastMonth = thisMonth === 0 ? 11 : thisMonth - 1;
+        const lastMonthYear = thisMonth === 0 ? thisYear - 1 : thisYear;
+        return d.getMonth() === lastMonth && d.getFullYear() === lastMonthYear;
+      });
+    }
+    return filtered;
+  }, [cashBills, searchQuery, statusFilter, dateFilter, customStartDate, customEndDate]);
+
   const activeRecords = viewAllType === 'invoices' ? filteredInvoices : viewAllType === 'quotations' ? filteredQuotations : [];
-  const title = viewAllType === 'invoices' ? 'Invoice Management' : viewAllType === 'quotations' ? 'Quotation History' : 'Delivery Challan Management';
-  const accentColor = viewAllType === 'invoices' ? 'blue' : viewAllType === 'quotations' ? 'purple' : 'amber';
+  const title = viewAllType === 'invoices' ? 'Invoice Management' : viewAllType === 'quotations' ? 'Quotation History' : viewAllType === 'cashBills' ? 'Cash Bills History' : 'Delivery Challan Management';
+  const accentColor = viewAllType === 'invoices' ? 'blue' : viewAllType === 'quotations' ? 'purple' : viewAllType === 'cashBills' ? 'emerald' : 'amber';
 
   const handleToggleStatus = async (type: 'invoices' | 'quotations', id: string, currentStatus: string) => {
     const isCurrentlyCleared = isStatusCleared(currentStatus);
@@ -1307,6 +1355,13 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
               <span>Export Excel</span>
             </button>
 
+            <button
+              onClick={() => setViewAllType('cashBills')}
+              className="text-xs font-bold text-emerald-700 bg-white hover:bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5 transition shadow-xs cursor-pointer"
+            >
+              VIEW ALL ({cashBills.length})
+            </button>
+
             <Link
               href="/cash-bills/new"
               className="text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg px-3 py-1.5 transition shadow-xs flex items-center gap-1.5 cursor-pointer"
@@ -1409,16 +1464,16 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
           <div className="bg-white w-full max-w-7xl h-full max-h-[92vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
             
             {/* Overlay Header */}
-            <div className={`px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r ${accentColor === 'blue' ? 'from-blue-50/70' : accentColor === 'purple' ? 'from-purple-50/70' : 'from-amber-50/70'} to-transparent shrink-0`}>
+            <div className={`px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r ${accentColor === 'blue' ? 'from-blue-50/70' : accentColor === 'purple' ? 'from-purple-50/70' : accentColor === 'emerald' ? 'from-emerald-50/70' : 'from-amber-50/70'} to-transparent shrink-0`}>
               <div className="flex items-center gap-3">
-                <div className={`p-2.5 rounded-xl shadow-sm ${accentColor === 'blue' ? 'bg-blue-600 text-white' : accentColor === 'purple' ? 'bg-purple-600 text-white' : 'bg-amber-600 text-white'}`}>
-                  {viewAllType === 'invoices' ? <FileText className="w-5 h-5" /> : viewAllType === 'quotations' ? <Quote className="w-5 h-5" /> : <Truck className="w-5 h-5" />}
+                <div className={`p-2.5 rounded-xl shadow-sm ${accentColor === 'blue' ? 'bg-blue-600 text-white' : accentColor === 'purple' ? 'bg-purple-600 text-white' : accentColor === 'emerald' ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'}`}>
+                  {viewAllType === 'invoices' ? <FileText className="w-5 h-5" /> : viewAllType === 'quotations' ? <Quote className="w-5 h-5" /> : viewAllType === 'cashBills' ? <Receipt className="w-5 h-5" /> : <Truck className="w-5 h-5" />}
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-xl font-extrabold text-slate-900">{title}</h2>
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
-                      {viewAllType === 'deliveryChallans' ? filteredDeliveryChallans.length : activeRecords.length} records
+                      {viewAllType === 'deliveryChallans' ? filteredDeliveryChallans.length : viewAllType === 'cashBills' ? filteredCashBills.length : activeRecords.length} records
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 font-medium">Search, filter, edit, and export to Excel</p>
@@ -1471,6 +1526,16 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
                   </button>
                 )}
 
+                {viewAllType === 'cashBills' && (
+                  <button
+                    onClick={handleExportCashBillsExcel}
+                    className="text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 rounded-xl px-4 py-2 transition shadow-sm flex items-center gap-2"
+                  >
+                    <FileSpreadsheet className="w-4 h-4" />
+                    <span>Export to Excel ({filteredCashBills.length})</span>
+                  </button>
+                )}
+
                 <button 
                   onClick={() => setViewAllType(null)}
                   className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-400 hover:text-slate-600"
@@ -1487,7 +1552,13 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                   <input 
                     type="text"
-                    placeholder={viewAllType === 'deliveryChallans' ? "Search by Customer Name, DC No, RGP No..." : "Search by Customer, ID (e.g. PLEW00...), GSTIN, or PO..."}
+                    placeholder={
+                      viewAllType === 'deliveryChallans'
+                        ? "Search by Customer Name, DC No, RGP No..."
+                        : viewAllType === 'cashBills'
+                        ? "Search by Customer, Bill No (e.g. PLEW-CB-...), Phone, or Payment Mode..."
+                        : "Search by Customer, ID (e.g. PLEW00...), GSTIN, or PO..."
+                    }
                     className="w-full pl-10 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-slate-300 focus:outline-none transition-all shadow-sm"
                     value={viewAllType === 'deliveryChallans' ? dcSearchQuery : searchQuery}
                     onChange={(e) => viewAllType === 'deliveryChallans' ? setDcSearchQuery(e.target.value) : setSearchQuery(e.target.value)}
@@ -1699,6 +1770,102 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
                         )}
                       </tbody>
                     </table>
+                  ) : viewAllType === 'cashBills' ? (
+                    <table className="min-w-full divide-y divide-slate-100">
+                      <thead className="bg-slate-50/70 sticky top-0 z-10">
+                        <tr>
+                          <th className="px-6 py-3 text-left text-[10px] font-bold text-slate-400 uppercase tracking-widest">Bill No</th>
+                          <th className="px-6 py-3 text-left text-[10px] font-bold text-slate-400 uppercase tracking-widest">Date</th>
+                          <th className="px-6 py-3 text-left text-[10px] font-bold text-slate-400 uppercase tracking-widest">Customer / Party</th>
+                          <th className="px-6 py-3 text-left text-[10px] font-bold text-slate-400 uppercase tracking-widest">Phone</th>
+                          <th className="px-6 py-3 text-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">Payment Mode</th>
+                          <th className="px-6 py-3 text-right text-[10px] font-bold text-slate-400 uppercase tracking-widest">Amount (₹)</th>
+                          <th className="px-6 py-3 text-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">Status</th>
+                          <th className="px-6 py-3 text-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-slate-50">
+                        {filteredCashBills.length === 0 ? (
+                          <tr>
+                            <td colSpan={8} className="px-6 py-20 text-center">
+                              <div className="flex flex-col items-center justify-center text-slate-400">
+                                <Search className="w-10 h-10 mb-2 opacity-20" />
+                                <p className="text-sm font-medium">No matching cash bills found</p>
+                                <button 
+                                  onClick={() => { 
+                                    setSearchQuery(''); 
+                                    setDateFilter('all'); 
+                                    setStatusFilter('all');
+                                    setCustomStartDate('');
+                                    setCustomEndDate('');
+                                  }}
+                                  className="mt-2 text-xs text-emerald-600 hover:underline font-bold"
+                                >
+                                  Clear all filters
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredCashBills.map((cb, idx) => (
+                            <tr key={`${cb.id}-${idx}`} className="hover:bg-slate-50/50 transition-colors">
+                              <td className="px-6 py-3.5 whitespace-nowrap">
+                                <span className="text-xs font-mono font-bold text-slate-900">{cb.id}</span>
+                              </td>
+                              <td className="px-6 py-3.5 whitespace-nowrap text-xs text-slate-500 font-medium">
+                                {cb.date}
+                              </td>
+                              <td className="px-6 py-3.5 min-w-[200px] text-xs font-bold text-slate-800 leading-snug break-words">
+                                {cb.customer || '—'}
+                              </td>
+                              <td className="px-6 py-3.5 whitespace-nowrap text-xs text-slate-500">
+                                {cb.phone || '—'}
+                              </td>
+                              <td className="px-6 py-3.5 whitespace-nowrap text-center">
+                                {cb.paymentMode ? (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                    {cb.paymentMode}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400 text-xs italic">None</span>
+                                )}
+                              </td>
+                              <td className="px-6 py-3.5 whitespace-nowrap text-right font-bold text-slate-900 text-xs">
+                                ₹{Number(cb.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              </td>
+                              <td className="px-6 py-3.5 whitespace-nowrap text-center">
+                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                  cb.status === 'Paid'
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                }`}>
+                                  {cb.status || 'Pending'}
+                                </span>
+                              </td>
+                              <td className="px-6 py-3.5 whitespace-nowrap text-center">
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <Link
+                                    href={`/cash-bills/new?edit=${encodeURIComponent(cb.id)}`}
+                                    className="inline-flex items-center gap-1 text-[10px] font-extrabold px-3 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors shadow-xs"
+                                  >
+                                    <Edit3 className="w-3 h-3 text-emerald-600" /> EDIT
+                                  </Link>
+                                  <DownloadButton
+                                    id={cb.id}
+                                    type="cashBills"
+                                    downloadingId={downloadingId}
+                                    openMenuId={openMenuId}
+                                    setOpenMenuId={setOpenMenuId}
+                                    onDownload={handleDownloadRecord}
+                                    accent="emerald"
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
                   ) : (
                     <table className="min-w-full divide-y divide-slate-100">
                       <thead className="bg-slate-50/70 sticky top-0 z-10">
@@ -1830,11 +1997,21 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
             {/* Footer */}
             <div className="px-6 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-widest shrink-0">
               <div className="flex items-center gap-3">
-                <span>Showing {viewAllType === 'deliveryChallans' ? filteredDeliveryChallans.length : activeRecords.length} records</span>
+                <span>
+                  Showing {viewAllType === 'deliveryChallans' ? filteredDeliveryChallans.length : viewAllType === 'cashBills' ? filteredCashBills.length : activeRecords.length} records
+                </span>
                 {viewAllType !== 'deliveryChallans' && (
                   <>
                     <span>•</span>
-                    <span className="text-slate-600">Total: ₹ {(viewAllType === 'invoices' ? filteredInvoicesTotal : filteredQuotationsTotal).toLocaleString('en-IN')}</span>
+                    <span className="text-slate-600">
+                      Total: ₹ {(
+                        viewAllType === 'invoices'
+                          ? filteredInvoicesTotal
+                          : viewAllType === 'cashBills'
+                          ? filteredCashBills.reduce((s, cb) => s + Number(cb.amount || 0), 0)
+                          : filteredQuotationsTotal
+                      ).toLocaleString('en-IN')}
+                    </span>
                   </>
                 )}
               </div>
@@ -1843,6 +2020,7 @@ export default function DashboardManager({ invoices, quotations, deliveryChallan
                   onClick={() => {
                     if (viewAllType === 'invoices') handleExportInvoicesExcel(filteredInvoices);
                     else if (viewAllType === 'quotations') handleExportQuotationsExcel(filteredQuotations);
+                    else if (viewAllType === 'cashBills') handleExportCashBillsExcel();
                     else handleExportDCExcel();
                   }}
                   className="text-emerald-700 hover:text-emerald-800 flex items-center gap-1 font-bold lowercase tracking-normal text-xs bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200 hover:bg-emerald-100 transition-colors"
