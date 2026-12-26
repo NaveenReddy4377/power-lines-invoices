@@ -1,4 +1,4 @@
-import { TrendingUp, Clock, Users, Quote, AlertCircle, CalendarClock } from 'lucide-react';
+import { TrendingUp, Clock, Users, Quote, AlertCircle, CalendarClock, Building2 } from 'lucide-react';
 import Link from 'next/link';
 import { getDashboardStats } from '@/app/actions';
 import DashboardManager from '@/components/DashboardManager';
@@ -49,9 +49,18 @@ export default async function Dashboard() {
             <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight" style={{color:"orange"}}>Power Lines Electrical Works</h1>
             {/* <p className="text-sm text-slate-500 mt-1 font-medium">Real-time Financial Insight</p> */}
           </div>
-          <div className="hidden md:flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase tracking-widest bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-sm">
-            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            System Live & Syncing
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/company-summary"
+              className="inline-flex items-center gap-2 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3.5 py-2 rounded-xl transition-colors shadow-sm"
+            >
+              <Building2 className="w-4 h-4 text-blue-600" />
+              <span>Company-Wise View</span>
+            </Link>
+            <div className="hidden md:flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase tracking-widest bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-sm">
+              <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              System Live & Syncing
+            </div>
           </div>
         </div>
 

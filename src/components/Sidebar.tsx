@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, FileText, Receipt, Quote, Users, Settings, Zap, Database, ChevronLeft, ChevronRight, Building2, Package, Truck, CalendarClock, Menu, X, ClipboardList } from 'lucide-react';
+import { LayoutDashboard, FileText, Receipt, Quote, Users, Settings, Zap, Database, ChevronLeft, ChevronRight, Building2, Package, Truck, CalendarClock, Menu, X, ClipboardList, Layers } from 'lucide-react';
 import { useState, useEffect } from 'react';
 
 const navItems = [
   { href: '/', icon: LayoutDashboard, label: 'Dashboard' },
+  { href: '/company-summary', icon: Layers, label: 'Company-Wise View' },
   { href: '/invoices/new', icon: FileText, label: 'New Invoice' },
   { href: '/cash-bills/new', icon: Receipt, label: 'Cash Bill (No GST)' },
   { href: '/pending-bills', icon: CalendarClock, label: 'Pending Bills & Follow-ups' },
